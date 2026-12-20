@@ -1,0 +1,19 @@
+{
+  "name": "DOG WAR: SURVIVAL",
+  "short_name": "DOG WAR",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#18251b",
+  "theme_color": "#18251b",
+  "description": "DOG WAR: SURVIVAL mobile game",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

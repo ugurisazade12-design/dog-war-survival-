@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="az">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>DOG WAR: SURVIVAL</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#18251b;color:#fff;font-family:Arial,sans-serif;overflow:hidden}
+canvas{display:block;width:100vw;height:100dvh;background:#73945a;touch-action:none}
+#hud{position:fixed;top:7px;left:7px;right:7px;display:flex;justify-content:space-between;gap:5px;pointer-events:none}
+.panel{background:#142018e8;border:1px solid #ffffff55;border-radius:9px;padding:7px;font-size:12px}
+#shop{position:fixed;top:56px;left:7px;width:158px;background:#142018ed;border:1px solid #ffffff55;border-radius:10px;padding:7px;font-size:11px}
+button{border:0;border-radius:8px;padding:8px 5px;margin:2px 0;background:#e5c76b;color:#1b2117;font-weight:bold;width:100%;font-size:11px}
+#controls{position:fixed;bottom:10px;left:9px;right:9px;display:flex;justify-content:space-between;align-items:end;gap:8px}
+#move{width:108px;height:108px;border-radius:50%;background:#14201899;border:2px solid #ffffff88;position:relative;touch-action:none;flex:none}
+#nub{position:absolute;width:40px;height:40px;border-radius:50%;background:#eee9;left:32px;top:32px}
+#actions{display:grid;grid-template-columns:repeat(2,76px);gap:5px}
+#actions button{height:46px;background:#f2e7c5}
+#msg{position:fixed;bottom:128px;left:50%;transform:translateX(-50%);background:#142018e8;padding:8px 11px;border-radius:9px;font-size:12px;max-width:90%;text-align:center}
+#stageBanner{position:fixed;top:42%;left:50%;transform:translate(-50%,-50%);background:#172318ed;padding:16px;border-radius:14px;border:1px solid #f2d77b;text-align:center;display:none;width:85%;max-width:320px}
+#stageBanner button{font-size:14px}
+</style><link rel="manifest" href="./manifest.webmanifest"><meta name="theme-color" content="#18251b"><link rel="icon" href="./icon.svg" type="image/svg+xml"></head><body>
+<canvas id="game"></canvas>
+<div id="hud">
+ <div class="panel">❤️ <b id="humanHP">100</b></div>
+ <div class="panel">Mərhələ: <b id="stage">1 · Meşə</b></div>
+ <div class="panel">🐕 <b id="dogHP">50</b></div>
+ <div class="panel">🦴 <b id="money">0</b></div>
+</div>
+<div id="shop"><b>🛒 MAĞAZA</b>
+ <button onclick="buy('stone')">Daş · 20 pul (<span id="stoneStock">3</span>)</button>
+ <button onclick="buy('bottle')">Şüşə · 40 pul (<span id="bottleStock">3</span>)</button>
+ <button onclick="buy('bar')">Dəmir çubuq · 50 pul (<span id="barStock">1</span>)</button>
+ <button onclick="buy('foam')">Köpük atıcı · 100 pul (<span id="foamStock">1</span>)</button>
+ <button onclick="buy('medkit')">Sağlamlıq dəsti · 60 pul (<span id="medkitStock">1</span>)</button>
+ <button onclick="refreshStock()">Stoku yenilə · 300 pul</button>
+ <div style="margin-top:4px">Çanta: 🪨 <span id="stones">0</span> · 🍾 <span id="bottles">0</span> · 🔩 <span id="bars">0</span> · 🫧 <span id="foams">0</span> · ❤️ <span id="medkits">0</span></div>
+ <div style="margin-top:4px;opacity:.8">Stok 24 saatdan bir yenilənir.</div>
+</div>
+<div id="msg">Meşədəsən! Joystick ilə hərəkət et.</div>
+<div id="stageBanner"><h3>🏘️ 2-ci mərhələ: KƏND</h3><p>Yeni xəritə, daha güclü itlər, sığınacaq və yeni əşyalar!</p><button onclick="startStage2()">Kəndə keç</button></div>
+<div id="controls"><div id="move"><div id="nub"></div></div>
+ <div id="actions">
+  <button onclick="useItem('stone')">🪨 Daş at</button><button onclick="useItem('bottle')">🍾 Şüşə at</button>
+  <button onclick="useItem('bar')">🔩 Çubuq</button><button onclick="useItem('foam')">🫧 Köpük at</button>
+  <button onclick="useItem('medkit')">❤️ Sağal</button><button onclick="restart()">Yenidən başla</button>
+ </div></div>
+<script>
+const c=document.getElementById('game'),ctx=c.getContext('2d');function resize(){c.width=innerWidth*devicePixelRatio;c.height=innerHeight*devicePixelRatio;ctx.setTransform(devicePixelRatio,0,0,devicePixelRatio,0,0)}addEventListener('resize',resize);resize();
+const $=id=>document.getElementById(id);
+let stage=1,player={x:innerWidth*.48,y:innerHeight*.72,hp:100},dog={x:innerWidth*.55,y:innerHeight*.28,hp:50,max:50,level:0,homeX:innerWidth*.55,homeY:innerHeight*.28};
+let money=0,bag={stone:0,bottle:0,bar:0,foam:0,medkit:0},stock={stone:3,bottle:3,bar:1,foam:1,medkit:1},lastRefresh=Date.now(),lastHit=0,move={x:0,y:0},gameOver=false,inShelter=false;
+const hp1=[50,100,300,500,1000],rew1=[25,50,100,250,500],hp2=[180,300,500,800,1200],rew2=[100,150,250,400,600];
+function sync(){$('humanHP').textContent=player.hp;$('dogHP').textContent=dog.hp;$('money').textContent=money;$('stage').textContent=stage===1?'1 · Meşə':'2 · Kənd';
+$('stones').textContent=bag.stone;$('bottles').textContent=bag.bottle;$('bars').textContent=bag.bar;$('foams').textContent=bag.foam;$('medkits').textContent=bag.medkit;
+for(let k in stock){$(k+'Stock').textContent=stock[k]}}
+function say(t){$('msg').textContent=t}
+function prices(k){return {stone:20,bottle:40,bar:50,foam:100,medkit:60}[k]}
+function buy(k){if(stock[k]<=0)return say('Bu əşya stokda qalmayıb!');if(money<prices(k))return say('Pulun çatmır!');money-=prices(k);stock[k]--;bag[k]++;sync();say('Əşya alındı!')}
+function refreshStock(){if(money<300)return say('Stoku yeniləmək üçün 300 pul lazımdır.');money-=300;stock={stone:3,bottle:3,bar:1,foam:1,medkit:1};lastRefresh=Date.now();sync();say('Stok yeniləndi!')}
+function dist(){return Math.hypot(dog.x-player.x,dog.y-player.y)}
+function nextDog(){let hps=stage===1?hp1:hp2;dog.level++;if(dog.level<hps.length){dog.max=hps[dog.level];dog.hp=dog.max;dog.x=dog.homeX;dog.y=dog.homeY;}else if(stage===1){gameOver=true;$('stageBanner').style.display='block';say('Meşə mərhələsi tamamlandı! Kəndə keçməyə hazırsan.')}else{dog.hp=0;gameOver=true;say('Kənddəki bütün itlərdən yayındın! Mərhələ 2 tamamlandı!')}}
+function useItem(k){if(gameOver)return;if(!bag[k])return say('Çantanda bu əşyadan yoxdur!');
+let d=dist(),damage=0;
+if(k==='medkit'){player.hp=Math.min(100,player.hp+40);bag.medkit--;sync();return say('Sağlamlığın 40 artdı!')}
+if(k==='bar'){if(d>58)return say('Dəmir çubuq üçün yaxınlaş!');damage=30}
+if(k==='stone'||k==='bottle'){if(d>250)return say('İt 5 metr məsafədən uzaqdadır!');damage=k==='stone'?5:15}
+if(k==='foam'){if(d>330)return say('Köpük atıcı üçün bir az yaxınlaş!');damage=45}
+bag[k]--;dog.hp-=damage;
+if(dog.hp<=0){let rewards=stage===1?rew1:rew2;let gain=rewards[dog.level];money+=gain;say('İt məğlub oldu! +'+gain+' pul');nextDog()}else say('Zərər: '+damage+' HP');
+sync()}
+function startStage2(){stage=2;$('stageBanner').style.display='none';gameOver=false;dog.level=0;dog.max=hp2[0];dog.hp=dog.max;dog.x=innerWidth*.5;dog.y=innerHeight*.2;dog.homeX=dog.x;dog.homeY=dog.y;player.x=innerWidth*.5;player.y=innerHeight*.75;player.hp=100;sync();say('Kəndə xoş gəldin! Sığınacaq evin yanındadır.')}
+function restart(){stage=1;player={x:innerWidth*.48,y:innerHeight*.72,hp:100};dog.level=0;dog.max=50;dog.hp=50;dog.x=innerWidth*.55;dog.y=innerHeight*.28;dog.homeX=dog.x;dog.homeY=dog.y;money=0;bag={stone:0,bottle:0,bar:0,foam:0,medkit:0};gameOver=false;$('stageBanner').style.display='none';sync();say('Yeni oyun başladı!')}
+function drawTree(x,y){ctx.fillStyle='#694b30';ctx.fillRect(x-4,y,8,18);ctx.fillStyle='#285c35';ctx.beginPath();ctx.arc(x,y,16,0,7);ctx.fill()}
+function loop(){let w=innerWidth,h=innerHeight;
+if(!gameOver){player.x=Math.max(18,Math.min(w-18,player.x+move.x*2.8));player.y=Math.max(100,Math.min(h-25,player.y+move.y*2.8));
+let shelter=stage===2&&player.x>w-130&&player.y>h-180;inShelter=shelter;
+let d=dist();if(d<260&&!shelter){dog.x+=(player.x-dog.x)/Math.max(d,1)* (stage===1?1.15:1.45);dog.y+=(player.y-dog.y)/Math.max(d,1)*(stage===1?1.15:1.45)}else{dog.x+=(dog.homeX-dog.x)*.025;dog.y+=(dog.homeY-dog.y)*.025}
+if(d<38&&!shelter&&Date.now()-lastHit>900){player.hp=Math.max(0,player.hp-(stage===1?5:8));lastHit=Date.now();sync();if(!player.hp){gameOver=true;say('Canın bitdi! Yenidən başla.')}}}
+if(Date.now()-lastRefresh>=86400000){stock={stone:3,bottle:3,bar:1,foam:1,medkit:1};lastRefresh=Date.now();sync();say('Gündəlik stok yeniləndi!')}
+ctx.clearRect(0,0,w,h);ctx.fillStyle=stage===1?'#78985c':'#b6a47a';ctx.fillRect(0,0,w,h);
+if(stage===1){ctx.strokeStyle='#91ae70';for(let x=0;x<w;x+=48){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,h);ctx.stroke()}for(let y=0;y<h;y+=48){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(w,y);ctx.stroke()}for(let i=0;i<18;i++)drawTree((i*137+40)%w,(i*193+140)%h)}
+else{ctx.fillStyle='#9d8a65';ctx.fillRect(w*.38,0,w*.23,h);ctx.fillStyle='#8a6545';for(let i=0;i<4;i++){let x=35+i*w*.27,y=145+(i%2)*95;ctx.fillRect(x,y,75,60);ctx.fillStyle='#633e2b';ctx.beginPath();ctx.moveTo(x-8,y);ctx.lineTo(x+37,y-35);ctx.lineTo(x+83,y);ctx.fill();ctx.fillStyle='#8a6545';ctx.fillRect(x,y+60,75,0)}}
+if(stage===2){ctx.fillStyle='#4b6d39';ctx.fillRect(w-125,h-160,115,150);ctx.fillStyle='#e7d9a6';ctx.fillRect(w-115,h-150,95,130);ctx.fillStyle='#68442d';ctx.fillRect(w-80,h-75,30,55);ctx.fillStyle='#fff';ctx.font='12px Arial';ctx.fillText('SIĞINACAQ',w-119,h-165)}
+ctx.fillStyle='#f4d24f';ctx.beginPath();ctx.arc(dog.homeX,dog.homeY-27,7,0,7);ctx.fill();
+if(dog.hp>0){ctx.fillStyle=stage===1?'#75472e':'#4b3530';ctx.beginPath();ctx.ellipse(dog.x,dog.y,24,16,0,0,7);ctx.fill();ctx.fillStyle='#30201a';ctx.beginPath();ctx.arc(dog.x+17,dog.y-8,10,0,7);ctx.fill();ctx.fillStyle='#fff';ctx.fillRect(dog.x-22,dog.y-29,44,5);ctx.fillStyle='#e84b43';ctx.fillRect(dog.x-22,dog.y-29,44*Math.max(0,dog.hp/dog.max),5)}
+ctx.fillStyle='#244eaa';ctx.beginPath();ctx.arc(player.x,player.y,15,0,7);ctx.fill();ctx.fillStyle='#f4d2ae';ctx.beginPath();ctx.arc(player.x,player.y-17,9,0,7);ctx.fill();
+if(inShelter){ctx.fillStyle='#142018';ctx.font='12px Arial';ctx.fillText('Sığınacaq: təhlükəsizsən',w-210,h-12)}
+requestAnimationFrame(loop)}
+loop();
+const pad=$('move'),nub=$('nub');let active=false;function padMove(e){let r=pad.getBoundingClientRect(),x=e.clientX-r.left-r.width/2,y=e.clientY-r.top-r.height/2,len=Math.hypot(x,y),m=Math.min(1,48/Math.max(len,1));move={x:x/Math.max(len,1)*m,y:y/Math.max(len,1)*m};nub.style.left=(32+move.x*31)+'px';nub.style.top=(32+move.y*31)+'px'}
+pad.addEventListener('pointerdown',e=>{active=true;pad.setPointerCapture(e.pointerId);padMove(e)});pad.addEventListener('pointermove',e=>{if(active)padMove(e)});function stop(){active=false;move={x:0,y:0};nub.style.left='32px';nub.style.top='32px'}pad.addEventListener('pointerup',stop);pad.addEventListener('pointercancel',stop);sync();
+</script><script>if("serviceWorker" in navigator){navigator.serviceWorker.register("./sw.js").catch(()=>{});}</script></body></html>
